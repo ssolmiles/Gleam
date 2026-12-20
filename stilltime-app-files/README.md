@@ -50,12 +50,3 @@ Open the link and click the **install** icon at the right end of the address bar
 
 Tasks, progress, settings and PDFs are saved only in your own browser or app. Nothing is uploaded anywhere. Clearing your browser's site data will erase them.
 
-## For the owner: publish it with GitHub Pages
-
-1. Upload all the files in this repo (`index.html`, `manifest.json`, `sw.js`, `README.md`, `qr-install.png` and the `icons` folder) to the root of the `main` branch.
-2. Go to **Settings → Pages**, choose **Deploy from a branch**, pick **main** and **/ (root)**, then save.
-3. After a minute your app is live at `https://YOUR-USERNAME.github.io/YOUR-REPO/`. The install link is that address plus `?install`.
-
-If you rename the repo or change your username, update the link at the top of this file and make a new QR code.
-
-When you change the app, bump the version name in `sw.js` (for example `Gleam-v2` to `Gleam-v3`) so installed copies update.
