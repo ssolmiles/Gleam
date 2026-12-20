@@ -4,38 +4,13 @@ A calm Pomodoro focus timer for students. Pick a rhythm, watch your time turn in
 
 ## Install on your phone or tablet
 
-It installs straight from your browser. It's free and there's no app store.
+### Direct Android Download (.apk)
 
-### [Tap here to install: ssolmiles.github.io/POMODORO/?install](https://ssolmiles.github.io/POMODORO/?install)
+**[Tap here to download Gleam.apk](https://github.com)**
 
-Or scan this with your phone or tablet camera:
+1. Tap the link above to download the installer.
+2. Open `Gleam.apk` on your Android phone or tablet and allow **Install unknown apps** if prompted.
 
-![QR code for the install link](qr-install.png)
-
-Once installed, it opens full screen like any other app and keeps working offline.
-
-### Android phone or tablet (Chrome)
-
-1. Open the install link in **Chrome**.
-2. Tap **Install app** on the card that appears.
-   If you don't see it, tap the **⋮** menu, then **Install app** (or **Add to Home screen**).
-3. Confirm. The star icon appears on your home screen.
-
-### iPhone or iPad (Safari)
-
-1. Open the install link in **Safari**. It won't work inside Messenger, Facebook or other in-app browsers.
-2. Tap the **Share** button (the square with an arrow).
-3. Choose **Add to Home Screen**, then tap **Add**.
-
-### Laptop or desktop (Chrome or Edge)
-
-Open the link and click the **install** icon at the right end of the address bar.
-
-### The icon is missing or looks old?
-
-1. Delete the old shortcut or app from your home screen.
-2. In your browser, clear the site data for this page.
-3. Open the install link again and reinstall.
 
 ## What's inside
 
