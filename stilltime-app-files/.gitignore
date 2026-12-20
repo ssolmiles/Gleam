@@ -1,0 +1,12 @@
+# downloaded bundles
+*.zip
+
+# editor and system junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# scratch / test files
+*.log
+node_modules/
