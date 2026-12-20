@@ -6,7 +6,7 @@ A calm Pomodoro focus timer for students. Pick a rhythm, watch your time turn in
 
 ### Direct Android Download (.apk)
 
-**[Tap here to download Gleam.apk](https://github.com/ssolmiles/Gleam/releases/download/v1.0.0/Gleam.apk)**
+**[Tap here to download Gleam.apk]([https://github.com/ssolmiles/Gleam/releases/download/v1.0.0/Gleam.apk](https://github.com/ssolmiles/Gleam/releases/latest/download/Gleam.apk))**
 
 1. Tap the link above to download the installer.
 2. Open `Gleam.apk` on your Android phone or tablet and allow **Install unknown apps** if prompted.
