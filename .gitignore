@@ -1,5 +1,13 @@
-# downloaded bundles
+# build outputs and downloaded bundles
 *.zip
+*.apk
+*.aab
+*.idsig
+
+# signing keys (never publish these)
+*.jks
+*.keystore
+signing.keystore
 
 # editor and system junk
 .DS_Store
