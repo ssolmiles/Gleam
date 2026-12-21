@@ -1,9 +1,10 @@
 // Gleam service worker: lets the app open offline and satisfies install requirements.
 // Bump CACHE when you change index.html, manifest.json or the icons so tablets pick up the new files.
-const CACHE = "Gleam-v9";
+const CACHE = "Gleam-v10";
 const SHELL = [
   "./",
   "./index.html",
+  "./style.css",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
