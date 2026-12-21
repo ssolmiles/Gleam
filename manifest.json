@@ -5,7 +5,7 @@
   "description": "A calm Pomodoro focus app with hourglass, spiral star and pie countdown timers.",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#e9e6df",
   "theme_color": "#e9e6df",

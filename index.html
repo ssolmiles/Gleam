@@ -442,6 +442,15 @@ body{overflow-x:clip}
 .progress-grid .contribution-panel{padding-left:8px;padding-right:8px}
 .activity-cell{width:var(--cell);height:var(--cell);border-radius:3px;border:0;padding:0;display:block}
 #rhythm-name,#session-state{display:none!important}
+/* tablet layout */
+.main{padding-top:calc(env(safe-area-inset-top,0px) + 28px)!important}
+@media(max-width:1099px){.progress-grid,.settings-layout{grid-template-columns:minmax(0,1fr)!important}}
+.activity-grid{grid-auto-rows:clamp(14px,2.2vmin,22px)!important;gap:3px!important;max-height:55vh!important}
+.activity-grid .activity-cell{height:100%!important;aspect-ratio:auto!important}
+.activity-grid .dow,.activity-grid .wk{font-size:11px!important}
+#day-inspector:empty{display:none}
+@media(min-width:700px) and (min-height:700px){.main{zoom:1.2}}
+@media(orientation:landscape) and (min-width:861px){.timer-art svg,#pie-wrap{max-height:34vh!important}.timer-stage{min-height:0!important}.timer-art{min-height:0!important;height:auto!important}}
 </style>
 </head>
 <body>
