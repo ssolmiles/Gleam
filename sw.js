@@ -1,6 +1,6 @@
 // Gleam service worker: lets the app open offline and satisfies install requirements.
 // Bump CACHE when you change index.html, manifest.json or the icons so tablets pick up the new files.
-const CACHE = "Gleam-v2";
+const CACHE = "Gleam-v8";
 const SHELL = [
   "./",
   "./index.html",
@@ -13,7 +13,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -28,17 +28,17 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  // Pages: try the network first so updates show up, fall back to the cached copy offline.
+  // Pages: open the saved copy at once, then refresh it in the background for next time.
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy));
-          return res;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
+    const update = fetch(req.url, { cache: "no-cache" }).then(async (res) => {
+      if (res.ok && !res.redirected) {
+        const c = await caches.open(CACHE);
+        await c.put("./index.html", res.clone());
+      }
+      return res;
+    });
+    event.waitUntil(update.catch(() => {}));
+    event.respondWith(caches.match("./index.html").then((hit) => hit || update));
     return;
   }
 
