@@ -48,21 +48,21 @@ to{opacity:1;transform:none}
 .timer-stage{display:flex;align-items:center;justify-content:center;flex-direction:column;flex:1;min-height:360px;padding:14px 0 8px}
 .timer-art{width:min(100%,320px);height:285px;display:grid;place-items:center;position:relative}
 .timer-art>svg{width:280px;height:280px;overflow:visible}
-.glass-outline{fill:none;stroke:var(--art-line);stroke-width:3;stroke-linejoin:round}
-.glass-cap{stroke:var(--art-line);stroke-width:5;stroke-linecap:round}
-.sand-fill{fill:var(--accent);transition:d .3s}
-.sand-fill.lower{opacity:.78}
-.particle{fill:var(--accent);opacity:.95}
-.timer-art.running #hourglass-svg{animation:glassPulse 5s ease-in-out infinite}
-@keyframes glassPulse{0%,100%{transform:rotate(0)}
-50%{transform:rotate(1deg)}
-}
+#hourglass-svg{width:240px;height:240px;display:grid;place-items:center}
+#hourglass-svg>svg{width:100%;height:100%;overflow:visible}
+/* The starter pile rests on the source artwork's lower-chamber floor. */
+#hourglass-base-sand{position:absolute;left:50%;top:calc(50% + 74px);width:36px;height:var(--base-sand-height,0px);transform:translate(-50%,-100%);background:var(--accent);clip-path:polygon(0 100%,14% 60%,35% 28%,50% 0,65% 28%,86% 60%,100% 100%);pointer-events:none;z-index:2}
+#hourglass-grains{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2;pointer-events:none}
+#hourglass-grains i{position:absolute;left:0;top:0;width:2.5px;height:2.5px;border-radius:50%;background:var(--accent);opacity:0}
+#hourglass-grains.flowing i{animation:hourglassGrainFall .8s linear infinite}
+#hourglass-grains.flowing i:nth-child(2){animation-delay:-.27s}
+#hourglass-grains.flowing i:nth-child(3){animation-delay:-.54s}
+.timer-art.starting #hourglass-grains,.timer-art.flipping #hourglass-grains,.timer-art.starting #hourglass-base-sand,.timer-art.flipping #hourglass-base-sand{visibility:hidden}
+.timer-art.running #hourglass-svg{animation:none}
 #spiral-svg{overflow:visible}
 .spiral-line{fill:none;stroke:var(--accent);stroke-width:2.1;stroke-linecap:round;opacity:.88}
 .spiral-dot{fill:var(--accent)}
-.timer-art.running #spiral-svg{animation:spiralDrift 18s linear infinite}
-@keyframes spiralDrift{to{transform:rotate(360deg)}
-}
+.timer-art.running #spiral-svg{animation:none}
 #pie-wrap{position:relative;width:300px;height:300px;display:grid;place-items:center}
 #pie-svg{width:300px;height:300px}
 .pie-base{fill:var(--soft);stroke:var(--art-line);stroke-width:1}
@@ -272,12 +272,21 @@ to{opacity:1;transform:none}
 .timer-art:focus-visible{outline:2px solid var(--accent);outline-offset:6px;border-radius:24px}
 .pie-center-control{pointer-events:none}
 .timer-art.running #hourglass-svg{animation:none}
-.timer-art .twist{animation:hgTwist .9s ease-in-out!important}
-@keyframes hgTwist{from{transform:rotate(0)}
-to{transform:rotate(360deg)}
+.timer-art.starting>svg:not([hidden]):not(#star-svg):not(#spiral-svg),.timer-art.starting #pie-wrap{animation:timerRotateOnce .9s cubic-bezier(.4,0,.2,1)!important;transform-origin:center}
+.timer-art.starting #hourglass-svg{animation:timerRotateOnce .9s cubic-bezier(.4,0,.2,1)!important;transform-origin:center}
+#star-svg,#spiral-svg{transform-box:view-box;transform-origin:center}
+.timer-art.flipping #hourglass-svg{animation:hourglassFlip .9s cubic-bezier(.4,0,.2,1) forwards!important;transform-origin:center}
+@keyframes hourglassFlip{from{transform:rotate(var(--flip-from))}
+to{transform:rotate(var(--flip-to))}
 }
-.sand-stream{stroke:var(--accent);stroke-width:1.6;opacity:.7}
-.particle{fill:var(--accent)}
+@keyframes timerRotateOnce{from{transform:rotate(var(--flip-from,0deg))}
+to{transform:rotate(var(--flip-to,360deg))}
+}
+@keyframes hourglassGrainFall{
+ 0%{transform:translate(-50%,-4px);opacity:0}
+ 12%,88%{opacity:.9}
+ 100%{transform:translate(-50%,var(--grain-distance,64px));opacity:0}
+}
 .style-switch{display:flex;gap:8px;justify-content:center;margin-top:14px}
 .setting-row .style-switch{margin:0}
 .style-switch button{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);display:grid;place-items:center;padding:0}
@@ -285,7 +294,6 @@ to{transform:rotate(360deg)}
 .cycle-segment.current{background:color-mix(in srgb,var(--accent) 40%,var(--soft))}
 .today-card{margin-bottom:16px}
 .section-heading h2{margin:0}
-#top-sand,#bottom-sand{fill:var(--accent);opacity:1}
 .today-card{padding:22px}
 .today-card .daily-stats{margin-top:0}
 .goal-row{margin-top:16px}
@@ -309,9 +317,31 @@ to{transform:rotate(360deg)}
 .rhythm-option:disabled,.control-secondary:disabled,#custom-focus:disabled{opacity:.35;cursor:not-allowed}
 .rhythm-selector.locked{pointer-events:none}
 
+/* Timers: keep the visual perfectly centred and prevent the pie from impinging on controls */
+.timer-stage{position:relative;isolation:isolate}
+.timer-art{align-self:center;justify-self:center;margin:0 auto;aspect-ratio:1;max-height:360px}
+.timer-art>svg,#pie-wrap,#pie-svg{max-height:340px}
+#pie-wrap:not([hidden]){display:grid;width:min(340px,100%);height:auto;aspect-ratio:1}
+#pie-wrap[hidden]{display:none!important}
+.timer-art.running #hourglass-svg{transform:none;animation:none}
+#hourglass-svg{transform:none}
+
+/* Progress: summary-first activity presentation */
+.activity-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.activity-summary>div{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.activity-summary span{display:block;color:var(--muted);font-size:9px;margin-bottom:5px}
+.activity-summary strong{display:block;font:700 13px Manrope,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){
+  .activity-summary{grid-template-columns:1fr}
+  .activity-summary>div{display:flex;align-items:center;justify-content:space-between;padding:10px 12px}
+  .activity-summary span{margin:0}
+  .activity-summary strong{text-align:right}
+}
+
 /* star + star garden timers */
 .star-fill{fill:var(--accent);opacity:.92}
 .star-line{fill:none;stroke:var(--accent);stroke-width:4.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:1;opacity:0}
+.star-outline{fill:none;stroke:var(--art-line);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;opacity:.38}
 
 /* library + pdf viewer */
 .add-pdf{display:inline-flex;align-items:center;cursor:pointer;user-select:none}
@@ -353,7 +383,7 @@ body{overflow-x:clip}
   .right-column{grid-template-columns:1fr;max-width:none;margin:0;position:sticky;top:24px}
 }
 .panel-head .eyebrow{margin-bottom:2px}
-.timer-stage{min-height:0;padding:12px 0 6px}
+.timer-stage{min-height:0;padding:12px 0 6px;gap:12px}
 .timer-art{width:100%;height:auto;min-height:0}
 .timer-art>svg{width:auto;height:clamp(220px,44vh,440px);max-width:100%}
 #pie-wrap{width:clamp(220px,44vh,420px);height:auto;aspect-ratio:1}
