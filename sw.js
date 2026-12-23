@@ -1,6 +1,6 @@
 // Gleam service worker: lets the app open offline and satisfies install requirements.
 // Bump CACHE when you change the app shell, assets, or icons so tablets pick up the new files.
-const CACHE = "Gleam-v21";
+const CACHE = "Gleam-v30";
 const SHELL = [
   "./",
   "./index.html",
@@ -22,7 +22,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("Gleam-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -59,4 +59,26 @@ self.addEventListener("fetch", (event) => {
         })
     )
   );
+});
+
+// Buttons on the timer notification: Pause / Resume / Start, and ✕ to remove it.
+self.addEventListener("notificationclick", (event) => {
+  const action = event.action;
+  if (action === "close" || !action) event.notification.close();
+  event.waitUntil((async () => {
+    const [app] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (!app) {
+      if (action !== "close") await self.clients.openWindow(action ? "./?do=" + action : "./");
+      return;
+    }
+    if (!action) return app.focus();
+    const answered = await new Promise((done) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => done(true);
+      setTimeout(() => done(false), 1500);
+      app.postMessage({ notif: action }, [channel.port2]);
+    });
+    // A sleeping app cannot answer: bring it forward so it wakes up and applies the button.
+    if (!answered && action !== "close") await app.focus().catch(() => {});
+  })());
 });

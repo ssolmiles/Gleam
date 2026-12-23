@@ -63,13 +63,14 @@ const defaults={rhythm:"Default",theme:"Ocean",mode:"light",animation:"hourglass
 const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}};
 let settings={...defaults,...load("Gleam-settings",{})};
 let data={tasks:[],days:{},completed:0,minutes:0,...load("Gleam-data",{})};
-let timer={kind:"focus",duration:settings.focus*60,remaining:settings.focus*60,running:false,endsAt:null,focusCount:0,hourglassFlipPending:false,hourglassFlipped:false,selectedRhythm:"Default",taskId:null,interval:null};
+let timer={kind:"focus",duration:settings.focus*60,remaining:settings.focus*60,running:false,endsAt:null,focusCount:0,hourglassFlipPending:false,flipping:false,selectedRhythm:"Default",taskId:null,interval:null};
+let frameId=null,flipTimeout=null;
 let hourglassAnimation=null,hourglassLastFrame=-1;
 let editingId=null,wakeSentinel=null,toastTimer=null;
 const rhythms={Default:{focus:25,short:5,long:15},Sprint:{focus:15,short:5,long:15},"Deep Work":{focus:60,short:10,long:30},"Flow State":{focus:30,short:5,long:15}};
-function persist(){try{localStorage.setItem("Gleam-settings",JSON.stringify(settings));localStorage.setItem("Gleam-data",JSON.stringify(data))}catch(e){}}
+function persist(){const{kind,duration,remaining,running,endsAt,focusCount,taskId,hourglassFlipPending}=timer;data.timer={kind,duration,remaining,running,endsAt,focusCount,taskId,hourglassFlipPending};try{localStorage.setItem("Gleam-settings",JSON.stringify(settings));localStorage.setItem("Gleam-data",JSON.stringify(data))}catch(e){}}
 function dayRecord(k=todayKey()){return data.days[k]||{sessions:0,minutes:0}}
-function addDay(mins){const k=todayKey(),d=data.days[k]||(data.days[k]={sessions:0,minutes:0});d.sessions++;d.minutes+=mins}
+function addDay(mins,k=todayKey()){const d=data.days[k]||(data.days[k]={sessions:0,minutes:0});d.sessions++;d.minutes+=mins}
 function todayTasks(){return data.tasks.filter(t=>t.date===todayKey())}
 function toast(s){let el=$("#toast");el.textContent=s;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2300)}
 function applyTheme(){let p=palettes.find(x=>x.name===settings.theme)||palettes[0],v=p[settings.mode==="dark"?"dark":"light"];let root=document.documentElement;root.style.setProperty("--bg",v[0]);root.style.setProperty("--card",v[1]);root.style.setProperty("--soft",v[2]);root.style.setProperty("--accent",v[3]);let dk=settings.mode==="dark",base=v[0],acc=v[3];root.style.setProperty("--soft-2",mix(v[2],acc,dk?.12:.1));root.style.setProperty("--text",mix(base,dk?"#ffffff":"#000000",dk?.9:.8));root.style.setProperty("--muted",mix(base,dk?"#ffffff":"#000000",dk?.62:.66));root.style.setProperty("--line",mix(base,acc,.22));root.style.setProperty("--side",mix(base,dk?"#000000":acc,dk?.18:.08));root.style.setProperty("--on-accent",dk?base:v[1]);root.style.setProperty("--accent-text",acc);root.style.setProperty("--accent-shadow",acc+(dk?"44":"26"));root.style.setProperty("--shadow",(dk?"#000000":acc)+"20");root.style.setProperty("--art-line",mix(base,acc,.55));
@@ -80,9 +81,6 @@ function createHourglassAnimation(){
   const animationData=JSON.parse(JSON.stringify(hourglassLoadingData));
   const spinLayer=animationData.layers.find(layer=>layer.nm==="Null 3");
   if(spinLayer){spinLayer.ks.r={a:0,k:0,ix:10};spinLayer.ks.s.k=[100,100,100]}
-  const bottomSandLayer=animationData.layers.find(layer=>layer.nm==="bottom sand 2");
-  // Align the source animation's lower sand pile with the chamber floor.
-  if(bottomSandLayer&&!timer.hourglassFlipped)bottomSandLayer.ks.p.k[1]+=7.5;
   const streamLayer=animationData.layers.find(layer=>layer.nm==="filler path");
   const streamStroke=streamLayer?.shapes?.[0]?.it?.find(shape=>shape.ty==="st");
   if(streamStroke?.w)streamStroke.w.k=0;
@@ -108,10 +106,8 @@ function createHourglassAnimation(){
 function setHourglassFrame(progress){
   if(!hourglassAnimation)return;
   const boundedProgress=Math.max(0,Math.min(1,progress));
-  // Show a small trickle immediately without speeding up the full timer timeline.
-  const flowOffset=boundedProgress>0?3/39:0;
-  const nextFrame=Math.min(1,boundedProgress+flowOffset)*39;
-  if(hourglassLastFrame>=0&&Math.abs(nextFrame-hourglassLastFrame)<.025)return;
+  const nextFrame=boundedProgress*39;
+  if(hourglassLastFrame>=0&&Math.abs(nextFrame-hourglassLastFrame)<.002)return;
   hourglassLastFrame=nextFrame;
   hourglassAnimation.goToAndStop(nextFrame,true);
 }
@@ -119,20 +115,25 @@ function setPage(name){$$(".page").forEach(p=>p.classList.toggle("active",p.id==
 $$(".nav-link").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));$$("[data-goto]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.goto)));
 function updateArt(){let style=settings.animation;$$(".style-switch button").forEach(b=>b.classList.toggle("selected",b.dataset.anim===style));$("#timer-art").dataset.style=style;$("#hourglass-svg").toggleAttribute("hidden",style!=="hourglass");$("#spiral-svg").toggleAttribute("hidden",style!=="spiral");$("#pie-wrap").hidden=style!=="pie";$("#star-svg").toggleAttribute("hidden",style!=="star");$("#timer-art").classList.toggle("running",timer.running);syncLocks();drawTimer()}
 function drawTimer(){
+  notifyTimer();
   const ratio=timer.duration?Math.max(0,Math.min(1,timer.remaining/timer.duration)):1;
   const phaseProgress=timer.duration?Math.max(0,Math.min(1,1-ratio)):0;
   const sandProgress=settings.animation==="hourglass"?hourglassProgress(phaseProgress):phaseProgress;
   $$("#spiral-svg .spiral-line").forEach((p,i,a)=>p.style.opacity=Math.max(.12,Math.min(.9,(ratio-i/a.length)*a.length)));
+  $("#hourglass-base-sand").style.setProperty("--base-sand-height","0px");
   if(settings.animation==="hourglass"){
-    const earlyPileHeight=Math.min(7,phaseProgress*60)*Math.max(0,1-phaseProgress/.4);
     setHourglassFrame(sandProgress);
-    $("#hourglass-grains").classList.toggle("flowing",timer.running&&phaseProgress<1);
-    $("#hourglass-grains").style.setProperty("--grain-distance",`${Math.max(14,74-Math.max(earlyPileHeight,phaseProgress*46))}px`);
-    $("#hourglass-base-sand").style.setProperty("--base-sand-height",`${earlyPileHeight}px`);
-  }else{
-    $("#hourglass-grains").classList.remove("flowing");
-    $("#hourglass-base-sand").style.setProperty("--base-sand-height","0px");
-  }
+    // Waiting to be turned over = the full glass upside down, so the flip ends on exactly the same drawing.
+    $("#hourglass-svg").style.transform=timer.hourglassFlipPending?"rotate(180deg)":"";
+    const grain=timer.duration>=3600?"1.2px":timer.duration>=1800?"1.7px":"2.5px";
+    $$("#hourglass-grains i").forEach(g=>g.style.width=g.style.height=grain);
+    const at=sandProgress*10,i=Math.min(9,Math.floor(at)),surface=SAND_SURFACE[i]+(SAND_SURFACE[i+1]-SAND_SURFACE[i])*(at-i);
+    $("#hourglass-grains").classList.toggle("flowing",timer.running&&!timer.flipping&&phaseProgress<1);
+    // Same fall distance every time = same speed and spacing; the heap surface just cuts the stream off.
+    const box=$("#hourglass-svg").clientWidth||240,drop=Math.round((surface-.5)*box);
+    $("#hourglass-grains").style.setProperty("--grain-distance",`${Math.round(box*.31)}px`);
+    $("#hourglass-grains").style.clipPath=`inset(-8px -8px -${drop}px -8px)`;
+  }else $("#hourglass-grains").classList.remove("flowing");
   const rotation=(timer.duration-timer.remaining)*18;
   if(settings.animation==="star")drawStar(timer.done?1:1-ratio,rotation);
   if(settings.animation==="spiral")$("#spiral-svg").style.transform=`rotate(${rotation}deg)`;
@@ -149,47 +150,43 @@ function drawTimer(){
   $("#session-state").textContent=timer.running?"IN SESSION":timer.remaining===timer.duration?"READY WHEN YOU ARE":"PAUSED";
   $("#timer-subtitle").textContent=timer.running?"Tap the design to pause":timer.remaining<timer.duration&&timer.remaining>0?"Tap the design to resume":"Tap the design to start";
 }
-function hourglassProgress(phaseProgress){
-  if(timer.hourglassFlipPending)return timer.hourglassFlipped?0:1;
-  return timer.hourglassFlipped?1-phaseProgress:phaseProgress;
-}
+/* Top of the lower sand pile (share of the art box) at 0%, 10% ... 100%, so grains land on it. */
+const SAND_SURFACE=[0.748,0.717,0.7,0.698,0.69,0.677,0.66,0.646,0.627,0.602,0.552];
+function hourglassProgress(phaseProgress){return timer.hourglassFlipPending||timer.flipping?0:phaseProgress}
 function styleIsPie(){return settings.animation==="pie"}function format(s){let n=Math.max(0,Math.ceil(s));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")}
 function setAnimation(v){settings.animation=v;persist();if(v==="hourglass")createHourglassAnimation();updateArt()}
 $$(".style-switch button").forEach(b=>b.onclick=()=>setAnimation(b.dataset.anim));
 function makeSpiral(){let svg=$("#spiral-svg");svg.innerHTML="";for(let ring=0;ring<7;ring++){let path=document.createElementNS("http://www.w3.org/2000/svg","path"),pts=[];for(let i=0;i<=260;i++){let a=i/260*Math.PI*2,r=22+ring*13+Math.sin(a*5+ring*.8)*3.2+Math.cos(a*3-ring)*2.1,x=150+Math.cos(a+ring*.08)*r,y=150+Math.sin(a+ring*.08)*r;pts.push((i?"L":"M")+x.toFixed(2)+" "+y.toFixed(2))}path.setAttribute("d",pts.join(" "));path.setAttribute("class","spiral-line");svg.appendChild(path)}for(let i=0;i<22;i++){let a=i/22*Math.PI*2,r=126+(i%3)*5,c=document.createElementNS("http://www.w3.org/2000/svg","circle");c.setAttribute("cx",150+Math.cos(a)*r);c.setAttribute("cy",150+Math.sin(a)*r);c.setAttribute("r",i%4===0?2.7:1.3);c.setAttribute("class","spiral-dot");svg.appendChild(c)}}
 function makeTicks(){let g=$("#pie-ticks");g.innerHTML="";for(let i=0;i<60;i++){let a=i*Math.PI/30-Math.PI/2,r1=i%5===0?126:130,r2= i%5===0?136:134,l=document.createElementNS("http://www.w3.org/2000/svg","line");l.setAttribute("x1",150+Math.cos(a)*r1);l.setAttribute("y1",150+Math.sin(a)*r1);l.setAttribute("x2",150+Math.cos(a)*r2);l.setAttribute("y2",150+Math.sin(a)*r2);l.setAttribute("class","pie-tick");g.appendChild(l)}}
-function setDuration(kind,mins){timer.kind=kind;timer.duration=mins*60;timer.remaining=timer.duration;timer.running=false;timer.endsAt=null;clearInterval(timer.interval);updateArt()}
+function stopClock(){clearInterval(timer.interval);cancelAnimationFrame(frameId);releaseWakeLock()}
+function setDuration(kind,mins,finished=false){endFlip();stopClock();timer.finished=finished;timer.kind=kind;timer.duration=mins*60;timer.remaining=timer.duration;timer.running=false;timer.endsAt=null;persist();updateArt()}
 function getRhythm(){return{focus:settings.focus,short:settings.shortBreak,long:settings.longBreak}}
-function twist(){let art=$("#timer-art"),glass=$("#hourglass-svg"),from=timer.hourglassFlipped?180:0;if(settings.animation==="hourglass"){glass.style.setProperty("--flip-from",`${from}deg`);glass.style.setProperty("--flip-to",`${from+360}deg`)}art.classList.remove("starting");void art.getBoundingClientRect();art.classList.add("starting");setTimeout(()=>{if(settings.animation==="hourglass")glass.style.transform=`rotate(${from}deg)`;art.classList.remove("starting")},950)}
-function frame(){if(!timer.running)return;timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);if(timer.remaining<=0){tick();return}drawTimer();requestAnimationFrame(frame)}
-function flipHourglass(){const glass=$("#hourglass-svg"),art=$("#timer-art"),target=timer.hourglassFlipped,from=target?0:180,to=from+180;glass.style.setProperty("--flip-from",`${from}deg`);glass.style.setProperty("--flip-to",`${to}deg`);art.classList.remove("flipping");void art.getBoundingClientRect();art.classList.add("flipping");setTimeout(()=>{glass.style.transform=`rotate(${target?180:0}deg)`;art.classList.remove("flipping")},950)}
-function startTimer(){if(timer.running){pauseTimer();return}const shouldFlip=timer.hourglassFlipPending&&settings.animation==="hourglass";timer.hourglassFlipPending=false;if(shouldFlip){timer.hourglassFlipped=!timer.hourglassFlipped;createHourglassAnimation();flipHourglass()}timer.done=false;if(timer.remaining<=0)timer.remaining=timer.duration;if(timer.remaining>=timer.duration&&!shouldFlip&&(settings.animation!=="hourglass"||(timer.kind==="focus"&&timer.focusCount%4===0)))twist();audio();timer.running=true;requestAnimationFrame(frame);timer.endsAt=Date.now()+timer.remaining*1000;timer.interval=setInterval(tick,200);if(settings.wakeLock&&"wakeLock"in navigator)requestWakeLock();updateArt()}
-function pauseTimer(){if(!timer.running)return;timer.running=false;timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);timer.endsAt=null;clearInterval(timer.interval);releaseWakeLock();drawTimer();$("#timer-art").classList.remove("running");syncLocks()}
-function tick(){timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);drawTimer();if(timer.remaining<=0){clearInterval(timer.interval);timer.running=false;timer.remaining=0;completeSession()}}
-function completeSession(){
+function twist(){const art=$("#timer-art"),glass=$("#hourglass-svg");endFlip();glass.style.setProperty("--flip-from","0deg");glass.style.setProperty("--flip-to","360deg");void art.getBoundingClientRect();art.classList.add("starting");flipTimeout=setTimeout(()=>art.classList.remove("starting"),950)}
+function frame(){if(!timer.running)return;timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);if(timer.remaining<=0){tick();return}drawTimer();frameId=requestAnimationFrame(frame)}
+function endFlip(){clearTimeout(flipTimeout);timer.flipping=false;$("#timer-art").classList.remove("flipping","starting")}
+function flipHourglass(){const glass=$("#hourglass-svg"),art=$("#timer-art");endFlip();timer.flipping=true;glass.style.setProperty("--flip-from","180deg");glass.style.setProperty("--flip-to","360deg");void art.getBoundingClientRect();art.classList.add("flipping");flipTimeout=setTimeout(()=>{endFlip();drawTimer()},900)}
+/* One animation loop and one interval, both cleared first, so they can never stack. */
+function runClock(){clearInterval(timer.interval);cancelAnimationFrame(frameId);timer.running=true;timer.interval=setInterval(tick,200);frameId=requestAnimationFrame(frame);if(settings.wakeLock)requestWakeLock();persist();updateArt()}
+function startTimer(){if(timer.running){pauseTimer();return}askNotify();setNotifyOff(false);timer.finished=false;const shouldFlip=timer.hourglassFlipPending&&settings.animation==="hourglass";timer.hourglassFlipPending=false;if(shouldFlip)flipHourglass();timer.done=false;if(timer.remaining<=0)timer.remaining=timer.duration;if(timer.remaining>=timer.duration&&!shouldFlip)twist();audio();timer.endsAt=Date.now()+timer.remaining*1000;runClock()}
+function pauseTimer(){if(!timer.running)return;setNotifyOff(false);timer.running=false;timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);timer.endsAt=null;endFlip();stopClock();persist();updateArt()}
+function tick(){if(!timer.running)return;timer.remaining=Math.max(0,(timer.endsAt-Date.now())/1000);if(timer.remaining>0){drawTimer();return}completeSession(timer.endsAt,true)}
+function completeSession(endedAt,live){
+  stopClock();timer.running=false;timer.remaining=0;
   timer.done=true;setTimeout(()=>{timer.done=false;drawTimer()},2600);
-  if(timer.kind==="focus"){
+  const wasFocus=timer.kind==="focus";
+  if(wasFocus){
     const mins=Math.round(timer.duration/60);
-    data.completed++;data.minutes+=mins;addDay(mins);
+    data.completed++;data.minutes+=mins;addDay(mins,dateKey(new Date(endedAt)));
     if(timer.taskId){const task=data.tasks.find(t=>t.id===timer.taskId);if(task)task.sessions=(task.sessions||0)+1}
     timer.focusCount++;
-    timer.hourglassFlipPending=settings.animation==="hourglass";
-    if(timer.focusCount%4===0){
-      toast("Focus complete. Time for a long break.");alertUser();
-      if(settings.autoBreak){setDuration("long break",getRhythm().long);startTimer()}
-      else setDuration("long break",getRhythm().long);
-    }else{
-      toast("Focus session complete. Well done.");alertUser();
-      if(settings.autoBreak){setDuration("short break",getRhythm().short);startTimer()}
-      else setDuration("short break",getRhythm().short);
-    }
-  }else{
-    toast("Break complete. Ready for another focus?");alertUser();
-    timer.hourglassFlipPending=settings.animation==="hourglass";
-    if(settings.autoFocus){setDuration("focus",getRhythm().focus);startTimer()}
-    else setDuration("focus",getRhythm().focus);
   }
-  persist();refreshDashboard();updateArt();
+  timer.hourglassFlipPending=settings.animation==="hourglass";
+  const next=!wasFocus?"focus":timer.focusCount%4===0?"long break":"short break";
+  toast(!wasFocus?"Break complete. Ready for another focus?":next==="long break"?"Focus complete. Time for a long break.":"Focus session complete. Well done.");
+  if(live)alertUser();
+  setDuration(next,getRhythm()[next==="focus"?"focus":next==="long break"?"long":"short"],true);
+  if(live&&(wasFocus?settings.autoBreak:settings.autoFocus))startTimer();
+  refreshDashboard();updateArt();
 }
 let audioCtx=null,tones=[];
 function audio(){try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==="suspended")audioCtx.resume()}catch(e){}return audioCtx}
@@ -199,8 +196,8 @@ function playSound(kind){const c=audio();if(!c)return;tones.forEach(o=>{try{o.st
 function alertUser(){const a=settings.alert;if(a==="ring"||a==="chime")playSound(a);else if(a==="vibrate"&&navigator.vibrate)navigator.vibrate([500,200,500,200,600])}
 function previewAlert(){tones.forEach(o=>{try{o.stop()}catch(e){}});alertUser();const a=settings.alert;
   toast(a==="ring"?"Ring: this is what plays when a session ends.":a==="chime"?"Chime: a soft three-note sound plays when a session ends.":a==="vibrate"?(navigator.vibrate?"Vibrate: no sound. Your device will buzz when a session ends.":"Vibration isn't supported here, so you'll only see an on-screen message."):"Silent: no sound or vibration, only an on-screen message.")}
-function skipTimer(){if(timer.running){toast("Pause the timer first.");return}pauseTimer();timer.hourglassFlipPending=settings.animation==="hourglass";if(timer.kind==="focus"){setDuration("short break",getRhythm().short)}else setDuration("focus",getRhythm().focus);toast("Session skipped.");updateArt()}
-function resetTimer(){pauseTimer();timer.remaining=timer.duration;drawTimer();toast("Timer reset.");updateArt()}
+function skipTimer(){if(timer.running){toast("Pause the timer first.");return}timer.hourglassFlipPending=settings.animation==="hourglass";timer.done=false;if(timer.kind==="focus"){setDuration("short break",getRhythm().short)}else setDuration("focus",getRhythm().focus);toast("Session skipped.");updateArt()}
+function resetTimer(){pauseTimer();timer.finished=false;timer.remaining=timer.duration;timer.done=false;timer.hourglassFlipPending=false;persist();drawTimer();toast("Timer reset.");updateArt()}
 let art=$("#timer-art");art.onclick=startTimer;art.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();startTimer()}};$("#reset-btn").onclick=resetTimer;$("#skip-btn").onclick=skipTimer;
 function selectRhythm(name){timer.selectedRhythm=name;settings.rhythm=name;let r=rhythms[name]||getRhythm();settings.focus=r.focus;settings.shortBreak=r.short;settings.longBreak=r.long;$("#short-break").value=String(r.short);$("#long-break").value=String(r.long);$("#custom-focus").value=String(r.focus);timer.focusCount=0;setDuration("focus",r.focus);$$(".rhythm-option").forEach(b=>b.classList.toggle("selected",b.dataset.rhythm===name));$("#rhythm-name").innerHTML=name+' <span class="tiny-dot"></span> Focus';persist();updateArt()}
 $$(".rhythm-option").forEach(b=>b.onclick=()=>{if(timer.running){toast("Pause the timer to change rhythm.");return}selectRhythm(b.dataset.rhythm)});
@@ -216,13 +213,12 @@ function refreshDashboard(){
   set("current-task-detail",t?([t.topic,t.subtopic].filter(Boolean).join(" · ")||"Your selected focus task"):"Pick a track to give this session a direction.");
   set("current-task-sessions",t?(t.sessions||0):0);
   document.getElementById("current-task-bar").style.width=t?Math.min(100,(t.sessions||0)*10)+"%":"0%";
-  set("contribution-total",data.completed);
 }
 function openTaskModal(id=null){editingId=id;let t=data.tasks.find(x=>x.id===id);$("#modal-title").textContent=t?"Edit task":"Create a task";$("#task-topic").value=t?.topic||"";$("#task-subtopic").value=t?.subtopic||"";$("#task-name").value=t?.name||"";$("#task-modal").hidden=false;$("#task-name").focus()}
 function closeTaskModal(){$("#task-modal").hidden=true;editingId=null}
 $("#new-task-btn").onclick=()=>openTaskModal();$("#close-modal").onclick=closeTaskModal;$("#cancel-task").onclick=closeTaskModal;
 $("#task-form").onsubmit=e=>{e.preventDefault();let item={topic:$("#task-topic").value.trim(),subtopic:$("#task-subtopic").value.trim(),name:$("#task-name").value.trim()};if(!item.name)return;if(editingId){Object.assign(data.tasks.find(t=>t.id===editingId),item);toast("Task updated.")}else{let id=crypto.randomUUID?crypto.randomUUID():String(Date.now());data.tasks.push({...item,id,date:todayKey(),sessions:0,status:"Not Started"});timer.taskId=id;toast("Task added to today's tracks.")}persist();closeTaskModal();renderTasks();refreshDashboard()}
-function renderTasks(){let list=$("#task-list"),tasks=todayTasks();$("#task-count").textContent=tasks.length;$("#track-sessions").textContent=tasks.reduce((n,t)=>n+(t.sessions||0),0);$("#completed-count").textContent=tasks.filter(t=>t.status==="Completed").length;if(!tasks.length){list.innerHTML='<div class="panel empty-state">No tracks yet. Add a task to give your focus a direction.</div>';return}list.innerHTML=tasks.map(t=>`<div class="panel task-row"><button class="task-check ${t.status==="Completed"?"done":""}" data-check="${t.id}" aria-label="Mark task completed">${t.status==="Completed"?"✓":""}</button><div class="task-info"><h3>${esc(t.name)}</h3><p>${esc([t.topic,t.subtopic].filter(Boolean).join(" · ")||"No topic added")}</p></div><span class="task-count-badge">${t.sessions||0} sessions</span><button class="select-task-btn" data-select="${t.id}">${timer.taskId===t.id?"Selected":"Focus"}</button><span class="status-pill">${esc(t.status)}</span><div class="task-menu-wrap"><button class="task-menu" data-menu="${t.id}" aria-label="Task options">⋯</button></div></div>`).join("");$$("[data-check]").forEach(b=>b.onclick=()=>{let t=data.tasks.find(x=>x.id===b.dataset.check);t.status=t.status==="Completed"?"In Progress":"Completed";persist();renderTasks();refreshDashboard()});$$("[data-select]").forEach(b=>b.onclick=()=>{timer.taskId=b.dataset.select;refreshDashboard();toast("Task selected for your next focus.");setPage("focus")});$$("[data-menu]").forEach(b=>b.onclick=()=>showMenu(b,b.dataset.menu))}
+function renderTasks(){let list=$("#task-list"),tasks=todayTasks();$("#task-count").textContent=tasks.length;$("#track-sessions").textContent=tasks.reduce((n,t)=>n+(t.sessions||0),0);$("#completed-count").textContent=tasks.filter(t=>t.status==="Completed").length;if(!tasks.length){list.innerHTML='<div class="panel empty-state">No tracks yet. Add a task to give your focus a direction.</div>';return}list.innerHTML=tasks.map(t=>`<div class="panel task-row"><button class="task-check ${t.status==="Completed"?"done":""}" data-check="${t.id}" aria-label="Mark task completed">${t.status==="Completed"?"✓":""}</button><div class="task-info"><h3>${esc(t.name)}</h3><p>${esc([t.topic,t.subtopic].filter(Boolean).join(" · ")||"No topic added")}</p></div><span class="task-count-badge">${t.sessions||0} sessions</span><button class="select-task-btn" data-select="${t.id}">${timer.taskId===t.id?"Selected":"Focus"}</button><span class="status-pill">${esc(t.status)}</span><div class="task-menu-wrap"><button class="task-menu" data-menu="${t.id}" aria-label="Task options">⋯</button></div></div>`).join("");$$("[data-check]").forEach(b=>b.onclick=()=>{let t=data.tasks.find(x=>x.id===b.dataset.check);t.status=t.status==="Completed"?"In Progress":"Completed";persist();renderTasks();refreshDashboard()});$$("[data-select]").forEach(b=>b.onclick=()=>{timer.taskId=b.dataset.select;persist();refreshDashboard();toast("Task selected for your next focus.");setPage("focus")});$$("[data-menu]").forEach(b=>b.onclick=()=>showMenu(b,b.dataset.menu))}
 function showMenu(btn,id){$$(".task-menu-pop").forEach(x=>x.remove());let pop=document.createElement("div");pop.className="task-menu-pop";pop.innerHTML=['Not Started','In Progress','On Hold','Completed'].map(s=>`<button data-status="${s}">${s}</button>`).join("")+`<button data-edit="1">Edit task</button><button data-delete="1">Delete task</button>`;btn.parentElement.appendChild(pop);pop.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>{data.tasks.find(t=>t.id===id).status=b.dataset.status;persist();renderTasks()});pop.querySelector("[data-edit]").onclick=()=>openTaskModal(id);pop.querySelector("[data-delete]").onclick=()=>{data.tasks=data.tasks.filter(t=>t.id!==id);if(timer.taskId===id)timer.taskId=null;persist();renderTasks();refreshDashboard()};setTimeout(()=>document.addEventListener("click",function close(e){if(!pop.contains(e.target)&&e.target!==btn){pop.remove();document.removeEventListener("click",close)}},{once:true}),0)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function weeksPerRow(){return 1}
@@ -241,16 +237,18 @@ function renderProgress(){
   const first=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7)-(WEEKS-1)*7);
   box.style.setProperty("--cols",per*7);box.dataset.per=per;
   let html="<span></span>"+"MTWTFSS".repeat(per).split("").map(d=>`<span class="dow">${d}</span>`).join(""),last=-1;
+  let yearTotal=0;
   for(let w=0;w<WEEKS;w+=per){
     const start=new Date(first.getFullYear(),first.getMonth(),first.getDate()+w*7),end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+per*7-1),m=end.getMonth();
     html+=`<span class="wk">${m!==last?end.toLocaleString("en",{month:"short"}):""}</span>`;last=m;
     for(let d=0;d<per*7;d++){
       const day=new Date(start.getFullYear(),start.getMonth(),start.getDate()+d),key=dateKey(day);
       if(day>now){html+='<i class="activity-cell future"></i>';continue}
-      const n=data.days[key]?data.days[key].sessions:0,lv=n?Math.min(6,Math.ceil(n/2)):0;
+      const n=data.days[key]?data.days[key].sessions:0,lv=n?Math.min(6,Math.ceil(n/2)):0;yearTotal+=n;
       html+=`<button class="activity-cell level-${lv}${key===tk?" today":""}" data-day="${key}" aria-label="${key}: ${n} sessions"></button>`;
     }
   }
+  $("#contribution-total").textContent=yearTotal;
   const grid=$("#activity-grid");grid.innerHTML=html;requestAnimationFrame(()=>grid.scrollTop=grid.scrollHeight);
   grid.onclick=e=>{
     const b=e.target.closest("[data-day]");if(!b)return;
@@ -266,13 +264,55 @@ function renderThemes(){
 function loadSettings(){let map={"alert-setting":"alert","autobreak-setting":"autoBreak","autofocus-setting":"autoFocus","wakelock-setting":"wakeLock","short-break":"shortBreak","long-break":"longBreak","daily-goal":"goal","custom-focus":"focus"};for(let [id,key] of Object.entries(map)){let el=$("#"+id);if(el.type==="checkbox")el.checked=!!settings[key];else el.value=String(settings[key])}$("#cycle-length").value="4";$$(".appearance-toggle button").forEach(b=>b.onclick=()=>{settings.mode=b.dataset.mode;renderThemes();applyTheme()})}
 for(let [id,key] of Object.entries({"alert-setting":"alert","autobreak-setting":"autoBreak","autofocus-setting":"autoFocus","wakelock-setting":"wakeLock","short-break":"shortBreak","long-break":"longBreak","daily-goal":"goal"})){$("#"+id).addEventListener("change",e=>{settings[key]=e.target.type==="checkbox"?e.target.checked:Number(e.target.value)||e.target.value;persist();if(key==="alert")previewAlert();if((key==="shortBreak"&&timer.kind==="short break"||key==="longBreak"&&timer.kind==="long break")&&!timer.running)setDuration(timer.kind,settings[key]);if(key==="goal")refreshDashboard();if(key==="wakeLock"&&settings.wakeLock&&timer.running)requestWakeLock();if(key==="wakeLock"&&!settings.wakeLock)releaseWakeLock()})}
 $("#custom-focus").onchange=()=>{settings.focus=Number($("#custom-focus").value);timer.selectedRhythm="Custom";settings.rhythm="Custom";setDuration("focus",settings.focus);$("#rhythm-name").innerHTML='Custom <span class="tiny-dot"></span> Focus';persist();toast("Custom rhythm saved.");$$(".rhythm-option").forEach(b=>b.classList.remove("selected"))}
-async function requestWakeLock(){try{if("wakeLock"in navigator)wakeSentinel=await navigator.wakeLock.request("screen")}catch(e){toast("Screen Wake Lock is not available right now.")}}
+async function requestWakeLock(){try{if("wakeLock"in navigator){releaseWakeLock();const lock=await navigator.wakeLock.request("screen");if(timer.running)wakeSentinel=lock;else lock.release()}}catch(e){toast("Screen Wake Lock is not available right now.")}}
 function releaseWakeLock(){if(wakeSentinel){wakeSentinel.release().catch(()=>{});wakeSentinel=null}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(settings.wakeLock&&timer.running)requestWakeLock();if(timer.running)tick();refreshDashboard()});
+document.addEventListener("pointerdown",audio,{once:true});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#task-modal").hidden)closeTaskModal()});
 $("#task-modal").addEventListener("click",e=>{if(e.target.id==="task-modal")closeTaskModal()});
 function migrate(){if(!settings.alert||(settings.sound===false&&!("alert" in load("Gleam-settings",{}))))settings.alert=settings.sound===false?"silent":"ring";if(settings.animation==="garden")settings.animation="star";if(!palettes.some(p=>p.name===settings.theme))settings.theme="Ocean"}
-function init(){migrate();makeSpiral();makeStar();makeTicks();renderThemes();loadSettings();applyTheme();createHourglassAnimation();if(rhythms[settings.rhythm])selectRhythm(settings.rhythm);else{timer.selectedRhythm="Custom";$$(".rhythm-option").forEach(b=>b.classList.remove("selected"));$("#rhythm-name").innerHTML='Custom <span class="tiny-dot"></span> Focus'}timer.duration=settings.focus*60;timer.remaining=timer.duration;updateArt();refreshDashboard();renderTasks();$("#custom-focus").value=String(settings.focus);if(!("wakeLock"in navigator))$("#wakelock-setting").disabled=true}
+/* ---- timer in the phone's notification shade ---- */
+let notifyKey=null,notifyChain=Promise.resolve(),notifyOff=false;
+try{notifyOff=localStorage.getItem("Gleam-notif-off")==="1"}catch(e){}
+const canNotify=()=>"Notification"in window&&"serviceWorker"in navigator;
+function setNotifyOff(v){notifyOff=v;notifyKey=null;try{localStorage.setItem("Gleam-notif-off",v?"1":"0")}catch(e){}}
+function askNotify(){if(canNotify()&&Notification.permission==="default")Notification.requestPermission().then(()=>{notifyKey=null;drawTimer()}).catch(()=>{})}
+function notifyTimer(){
+  if(!canNotify()||Notification.permission!=="granted")return;
+  const name={focus:"Focus","short break":"Short break","long break":"Long break"}[timer.kind],time=format(timer.remaining),isBreak=timer.kind!=="focus";
+  let title="",body="",action=null;
+  if(notifyOff){}
+  else if(timer.running){title=time+" left · "+name;body="Ends at "+new Date(timer.endsAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});action={action:"pause",title:"Pause"}}
+  else if(timer.finished){title=isBreak?"Focus done · "+name+" "+time:"Break done · Focus "+time;body="Ready when you are.";action={action:"start",title:isBreak?"Start break":"Start focus"}}
+  else if(timer.remaining<timer.duration){title="Paused · "+time+" · "+name;body="Tap Resume to continue.";action={action:"resume",title:"Resume"}}
+  const key=title+"|"+body;
+  if(key===notifyKey||(!title&&notifyKey===null&&!notifyOff))return;
+  notifyKey=key;
+  const silent=!(timer.finished&&document.hidden&&settings.alert!=="silent");
+  notifyChain=notifyChain.then(()=>navigator.serviceWorker.ready).then(async reg=>{
+    if(!title){(await reg.getNotifications({tag:"gleam-timer"})).forEach(n=>n.close());return}
+    await reg.showNotification(title,{body,tag:"gleam-timer",icon:"icons/icon-192.png",silent,renotify:false,requireInteraction:true,actions:[action,{action:"close",title:"✕"}]});
+  }).catch(()=>{});
+}
+function notifyAction(act){
+  if(act==="close"){setNotifyOff(true);drawTimer()}
+  else if(act==="pause")pauseTimer();
+  else if((act==="resume"||act==="start")&&!timer.running)startTimer();
+}
+if("serviceWorker"in navigator)navigator.serviceWorker.onmessage=e=>{if(!e.data||!e.data.notif)return;notifyAction(e.data.notif);if(e.ports[0])e.ports[0].postMessage("ok")};
+
+function init(){
+  const saved=data.timer&&data.timer.duration>0?{...data.timer}:null; // read before anything saves over it
+  migrate();makeSpiral();makeStar();makeTicks();renderThemes();loadSettings();applyTheme();createHourglassAnimation();
+  // Only highlight the saved rhythm: re-applying its preset would overwrite your own break lengths.
+  const name=rhythms[settings.rhythm]?settings.rhythm:"Custom";timer.selectedRhythm=name;
+  $$(".rhythm-option").forEach(b=>b.classList.toggle("selected",b.dataset.rhythm===name));$("#rhythm-name").innerHTML=name+' <span class="tiny-dot"></span> Focus';
+  if(saved){
+    Object.assign(timer,saved);
+    if(timer.running&&timer.endsAt>Date.now()){timer.remaining=(timer.endsAt-Date.now())/1000;runClock()}
+    else if(timer.running)completeSession(timer.endsAt,false); // ended while the app was closed: still count it
+  }else{timer.duration=settings.focus*60;timer.remaining=timer.duration}
+  updateArt();refreshDashboard();renderTasks();$("#custom-focus").value=String(settings.focus);if(!("wakeLock"in navigator))$("#wakelock-setting").disabled=true}
 /* ===== revision helpers: themes, control locks, star timers, PDF library ===== */
 function syncLocks(){let r=timer.running;$$(".rhythm-option").forEach(b=>b.disabled=r);$("#skip-btn").disabled=r;$("#custom-focus").disabled=r;$("#rhythm-selector").classList.toggle("locked",r)}
 
@@ -287,7 +327,9 @@ function makeStar(){
     `<path id="star-line" class="star-line" d="${STAR_D}"/>`;
 }
 function drawStar(p,rotation){
-  $("#star-fill").setAttribute("y",String(246-214*p));
+  // The star spins, so turn the fill back the other way to keep its level flat.
+  $("#star-fill").setAttribute("y",String(268-236*p));
+  $("#star-fill").setAttribute("transform",`rotate(${-rotation} 150 150)`);
   $("#star-line").style.opacity=p>=.999?"1":"0"; // outline only appears once the ink is at the top
   $("#star-svg").style.transform=`rotate(${rotation}deg)`;
 }
@@ -376,6 +418,9 @@ $("#pdf-close").onclick=()=>closePdf();
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#pdf-viewer").hidden)closePdf()});
 
 init();
+/* Opened by a notification button while the app was closed. */
+const fromNotification=new URLSearchParams(location.search).get("do");
+if(fromNotification){history.replaceState(null,"",location.pathname);notifyAction(fromNotification)}
 /* Loading screen: shows the star filling up, then fades away */
 (()=>{
   const sp=document.getElementById("splash");if(!sp)return;
@@ -397,7 +442,7 @@ init();
 <button id="install-fab" type="button" hidden>Install app</button>
 <script>
 (function(){
-  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) || window.navigator.standalone === true;
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
