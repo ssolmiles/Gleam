@@ -460,4 +460,71 @@ body{overflow-x:clip}
 .activity-grid .dow,.activity-grid .wk{font-size:11px!important}
 #day-inspector:empty{display:none}
 @media(min-width:700px) and (min-height:700px){.main{zoom:1.2}}
-@media(orientation:landscape) and (min-width:861px){.timer-art svg,#pie-wrap{max-height:34vh!important}.timer-stage{min-height:0!important}.timer-art{min-height:0!important;height:auto!important}}
+@media(orientation:landscape) and (min-width:861px){.timer-art svg,#pie-wrap{max-height:34vh!important}.timer-stage{min-height:0!important}.timer-art{min-height:0!important;height:auto!important}}/* Spinning art must not widen the page, or the bottom bar drifts up and down on phones. */
+.app-shell{overflow-x:clip}
+
+
+/* ===== Fit the timer to the phone's height so nothing hides behind the bottom bar ===== */
+@media(max-width:860px) and (orientation:portrait){
+  #page-focus .timer-art{--art:clamp(170px,calc((100vh - 410px) * 1.2),min(320px,calc(100vw - 64px)));--art:clamp(170px,calc((100svh - 410px) * 1.2),min(320px,calc(100vw - 64px)));width:var(--art);height:var(--art);max-height:none;aspect-ratio:auto;margin:calc(var(--art) * -.08) auto}
+  #page-focus #hourglass-svg{width:var(--art);height:var(--art)}
+  #page-focus .timer-art>svg{width:var(--art);height:var(--art);max-height:none}
+  #page-focus #pie-wrap:not([hidden]){width:var(--art);height:var(--art);max-height:none}
+  #page-focus #pie-svg{width:100%;height:100%;max-height:none}
+  #page-focus .timer-art>#spiral-svg{width:calc(var(--art) * .93);height:calc(var(--art) * .93)}
+}
+@media(max-width:860px) and (orientation:portrait) and (max-height:700px){
+  .main{padding-top:calc(env(safe-area-inset-top,0px) + 12px)!important}
+  #page-focus .timer-panel{padding:14px 14px 12px}
+  #page-focus .rhythm-selector{margin-top:10px}
+  #page-focus .timer-stage{padding:6px 0 2px;gap:6px}
+  #page-focus .timer-digits{font-size:44px;line-height:1.1;margin-top:2px}
+  #page-focus .timer-subtitle{margin-top:0}
+  #page-focus .cycle-track{margin-top:8px}
+  #page-focus .timer-controls{margin-top:10px}
+}
+
+/* Phone turned sideways: design on the left, time on the right */
+@media(orientation:landscape) and (max-height:500px){
+  .main{padding-top:calc(env(safe-area-inset-top,0px) + 8px)!important}
+  #page-focus .timer-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;align-content:start;align-items:center;padding:10px 16px}
+  #page-focus .panel-head,#page-focus .rhythm-selector,#page-focus .timer-stage{grid-column:1/-1}
+  #page-focus .rhythm-selector{margin-top:6px}
+  #page-focus .rhythm-option{padding:6px 4px}
+  #page-focus .timer-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr auto 1fr;column-gap:16px;row-gap:0;justify-items:center;align-content:center;padding:4px 0}
+  #page-focus .timer-art{--art:clamp(150px,calc((100vh - 195px) * 1.2),300px);grid-column:1;grid-row:1/4;width:var(--art);height:var(--art)!important;max-height:none;aspect-ratio:auto;margin:calc(var(--art) * -.08) auto}
+  #page-focus .task-line{grid-column:2;grid-row:1;align-self:end}
+  #page-focus .timer-digits{grid-column:2;grid-row:2;font-size:52px;margin:0}
+  #page-focus .timer-subtitle{grid-column:2;grid-row:3;align-self:start;margin:0}
+  #page-focus #hourglass-svg{width:var(--art);height:var(--art);max-height:none!important}
+  #page-focus .timer-art>svg{width:var(--art);height:var(--art);max-height:none!important}
+  #page-focus .timer-art #hourglass-svg>svg{width:100%;height:100%;max-height:none!important}
+  #page-focus #pie-wrap:not([hidden]){width:var(--art);height:var(--art);max-height:none!important}
+  #page-focus #pie-svg{width:100%;height:100%;max-height:none!important}
+  #page-focus .timer-art>#spiral-svg{width:calc(var(--art) * .93);height:calc(var(--art) * .93)}
+  #page-focus .cycle-track{margin:0}
+  #page-focus .timer-controls{margin:0}
+}
+@media(orientation:landscape) and (max-height:500px) and (max-width:860px){
+  .main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  .sidebar{padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}
+  .nav-link{flex-direction:row;gap:6px;padding:8px 2px}
+}
+/* the enlarged design must never steal taps from the rhythm buttons */
+#page-focus .rhythm-selector{position:relative;z-index:2}
+
+/* Progress: the past year as a spiral of daily boxes */
+.day-card{display:flex;align-items:center;gap:8px;margin-top:4px}
+.day-card>div{flex:1;min-width:0;text-align:center}
+.day-card b{display:block;font:700 15px Manrope,sans-serif}
+.day-card small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+.day-card button{width:44px;height:44px;flex-shrink:0;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font-size:20px}
+.day-card button:disabled{opacity:.35}
+.year-spiral{display:block;width:100%;max-width:460px;height:auto;margin:10px auto}
+.year-spiral rect{cursor:pointer}
+.year-spiral .today{stroke:var(--accent);stroke-width:1.5}
+.year-spiral .picked{fill:none;stroke:var(--text);stroke-width:2.2;pointer-events:none}
+.year-spiral .faded{opacity:.18}
+.month-picker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.month-picker button{border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-size:11px;font-weight:700;padding:9px 0}
+.month-picker button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
