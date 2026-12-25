@@ -1,0 +1,10 @@
+Keep this file and signing.keystore in a safe place. You'll need these files if you want to upload future versions of your PWA to the Google Play Store.
+
+Key store file: signing.keystore
+Key store password: r4GKHRkCVK5N
+Key alias: my-key-alias
+Key password: r4GKHRkCVK5N
+Signer's full name: Gleam Admin
+Signer's organization: Gleam — Focus gently.
+Signer's organizational unit: Engineering
+Signer's country code: US
