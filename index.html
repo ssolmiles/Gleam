@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#e9e6df">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -336,7 +336,7 @@ function init(){
   }else{timer.duration=settings.focus*60;timer.remaining=timer.duration}
   updateArt();refreshDashboard();renderTasks();$("#custom-focus").value=String(settings.focus);if(!("wakeLock"in navigator))$("#wakelock-setting").disabled=true}
 /* ===== revision helpers: themes, control locks, star timers, PDF library ===== */
-function syncLocks(){let r=timer.running;$$(".rhythm-option").forEach(b=>b.disabled=r);$("#custom-focus").disabled=r;$("#rhythm-selector").classList.toggle("locked",r)}
+function syncLocks(){let r=timer.running;$$(".rhythm-option").forEach(b=>b.setAttribute("aria-disabled",r));$("#custom-focus").disabled=r;$("#rhythm-selector").classList.toggle("locked",r)}
 
 /* ---- star timers ---- */
 const clamp01=x=>Math.max(0,Math.min(1,x));
